@@ -1,4 +1,3 @@
 {
-  "_readme": "Drop glTF/GLB car models here and describe them (see README: Using real 3D car models). slot = roster car replaced (0-9); forward/up = the model's own nose/up axes; length = fitted length in meters. Any roster field (num, sponsor, team, driver, make, primary, secondary, accent, stats) can be overridden. Keep license, author and source for attribution. `node build.js` embeds .glb models in the single-file build (about 11 MB fits).",
   "cars": []
 }

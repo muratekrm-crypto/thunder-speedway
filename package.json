@@ -1,0 +1,21 @@
+{
+  "name": "thunder-speedway",
+  "version": "2.0.0",
+  "private": true,
+  "description": "NASCAR-style superspeedway racing game for the browser (Three.js).",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "dev": "node build.mjs --watch"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "@fontsource/anton": "^5.3.0",
+    "@fontsource/archivo-black": "^5.3.0",
+    "@fontsource/barlow-condensed": "^5.3.0",
+    "@fontsource/racing-sans-one": "^5.3.0",
+    "@fontsource/russo-one": "^5.3.0",
+    "esbuild": "^0.28.2",
+    "three": "^0.186.1"
+  }
+}

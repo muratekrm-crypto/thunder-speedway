@@ -1,131 +1,112 @@
 # Thunder Speedway
 
-A NASCAR-style superspeedway racing game that runs entirely in the browser.
-One HTML file contains the whole game: a 2.43-mile banked tri-oval, ten
-selectable Cup-style stock cars, nine AI drafting rivals, a real vehicle
-dynamics model, procedural V8 audio and a broadcast-style HUD, rendered with
-Three.js at up to 2560×1440 (2K Ultra is the default graphics mode).
-
-Teams, sponsors and drivers are fictional — real NASCAR branding is licensed
-property — but the color blocking follows the classic stock-car designs.
+A NASCAR-style stock car racing game that runs in the browser: ten Next Gen
+cup cars, a 2.46-mile tri-oval superspeedway with 31° banking, AI drivers that
+draft, pass and block, and a rolling start behind the pace car. Everything —
+the car bodies, liveries, track, grandstands, sky and engine sounds — is
+generated in code at load time, so the whole game is one self-contained HTML
+file with no external downloads.
 
 ## Play
 
-Open `dist/thunder-speedway.html` in a desktop browser (Chrome, Edge,
-Firefox, Safari). It is self-contained and works offline. Click once so the
-page has keyboard focus, then press Enter.
+Open `dist/thunder-speedway.html` in a desktop browser (Chrome, Edge, Firefox
+or Safari with WebGL 2).
 
-From source (ES modules need a static server):
+| Control | Keyboard | Gamepad |
+| --- | --- | --- |
+| Throttle | `W` / `↑` | Right trigger |
+| Brake | `S` / `↓` / `Space` | Left trigger |
+| Steer | `A` `D` / `←` `→` | Left stick |
+| Change camera (chase, close, roof cam, hood, TV) | `C` | |
+| Reset a spun or stalled car | `R` | |
+| Pause | `Esc` / `P` | |
+| Mute | `M` | |
 
-```
-cd thunder-speedway
-python3 -m http.server 8000      # then open http://localhost:8000
-```
+Phones and tablets get on-screen steering, gas and brake buttons.
 
-Rebuild the single file after editing `src/`: `node build.js`
+**Race flow.** You start mid-pack. The field paces two-wide behind the pace car
+(the game drives your car in formation). When the pace car peels off onto pit
+road, the leaders take the green flag at the line and the car is yours. The
+white flag marks the final lap; results show after the checkered flag.
 
-## Controls
+**Driving tips.** At Daytona-style tracks you run flat out; lifting is for
+avoiding wrecks. Tuck in behind another car (the blue DRAFT meter fills) and
+you gain speed from the slipstream; a car right behind you pushes you along
+too. Pull out of line to use that extra speed for a pass, but check the yellow
+spotter bars at the screen edges before moving over. Running close behind a
+car takes air off your front end, so the car pushes up the track ("tight");
+a car on your bumper makes you loose.
 
-| Key | Action |
-| --- | --- |
-| W / ↑ | Throttle |
-| S / ↓ | Brake · reverse |
-| A · D / ← · → | Steer |
-| C | Camera: chase · close chase · hood |
-| R | Reset onto the track |
-| M | Mute audio |
-| Esc | Pause / back |
-| Enter | Confirm / start |
+**Assists** (garage screen): *Full* holds your lane (tap left or right to
+change lanes), *Light* (default) follows the banking and damps slides, *Off* is
+raw steering with no traction or braking help.
 
-Car select offers laps (5/10/20), graphics preset (2K Ultra / Native /
-Performance) and driving assists (Full / Light / Off). You start P10 of 10.
+**Graphics** (garage screen): *2K Ultra* renders a drawing buffer of at least
+2560×1440 with ambient occlusion, bloom and 4096-texel shadows; *High* uses the
+display's pixel ratio; *Fast* is for integrated GPUs. The game steps down
+automatically if the frame rate stays low.
 
-## The driving
+## What is simulated
 
-The player car is a dynamic single-track model: per-axle slip angles produce
-smoothly saturating tire forces; yaw inertia integrates them; normal load
-grows with bank angle, cornering load and downforce, so the 31° turns are
-nearly flat-out at speed while the flat apron is not. Engine power against
-quadratic drag tops out near 200 mph alone; a tow (the DRAFT indicator) cuts
-drag up to 25% and is worth 15+ mph — the way past the AI is the classic
-run-and-slingshot. Throttle and brake apply with rise/fall rates, and the
-steering wheel gets heavier with speed. Assists: a speed-scaled line assist
-follows a fraction of the track curvature when you aren't steering and a
-"spotter keel" eases the car off the fence — both fade the moment you steer
-(Light = half strength, Off = none). Car-to-car bumps transfer speed, wall
-contact scrubs speed, throws sparks and shakes the camera.
+- **Vehicle dynamics** (`src/sim/vehicle.js`): a two-axle model on the banked
+  surface with a combined-slip tyre curve and relaxation length, load from
+  gravity, the turn's vertical curvature and downforce, longitudinal load
+  transfer, a five-speed gearbox with a 9,000 rpm V8, aerodynamic drag,
+  drafting, push and dirty air. Single-car laps run about 48 s (~185 mph);
+  drafting lines reach ~195 mph.
+- **AI** (`src/sim/drivers.js`): lane choice, drafting trains, slingshot
+  passes with a spotter check, blocking, time-to-collision braking and spin
+  recovery, all driving the same physics as the player.
+- **Contact** (`src/sim/collide.js`): oriented-box collisions between cars
+  with impulses, friction and yaw, and SAFER-barrier wall hits.
 
-## The field
+## How the cars are made
 
-Nine AI drivers hold a racing line, form drafting trains, pick a lane to
-slingshot slower cars, check up when boxed in, and defend within their
-skill. Each entry has its own pace, draft efficiency and lane preference, plus
-a subtle pack-balancing term that keeps the race alive without teleporting.
+`src/car/shape.js` describes each body (VORTEX SS, ARROWHEAD GT, KESTREL XR —
+fictional makes styled after Camaro, Mustang and Camry Next Gen cars) as a
+signed-distance function built from side profile, nose and tail profiles, plan
+shape with tumblehome, greenhouse and wheel wells. `src/car/mesher.js` meshes
+it with surface nets (three levels of detail), and `src/car/paint.js` paints
+every livery on the GPU: the fragment shader evaluates the paint scheme at each
+texel's 3D position, stamps projected decals (numbers, sponsors, contingency
+stickers, headlights, grilles), adds panel seams, hood pins, louvers, window
+frit and race grime, and outputs albedo, roughness/metalness and normal maps.
+All sponsors, drivers and brands are fictional.
 
-## How the cars are built
+## Use your own car models (for example from Sketchfab)
 
-Everything is generated at load time. Twelve design stations are Catmull-Rom
-interpolated, densified at the axles, and sculpted with real wheel openings
-and fender flares, then lofted through 68-point rings with fixed texture
-landmarks so livery zones stay calibrated. Three manufacturer silhouettes
-(Falcon GT / Stallion V8 / Comet SS) with matching headlight and taillight
-designs. Glass is painted tinted and made partly transparent through the
-alpha map, so the 3D interior — roll cage, seat, helmet, dash, steering
-wheel — shows through. Paint is full clearcoat with a roughness map (orange
-peel, mirror glass, matte rockers) under a PMREM environment. Tires are lathed
-profiles with sidewall lettering; rims are dished lathes with spokes, lip,
-lug, and a rotor and caliper behind them. Ten liveries with logotypes,
-NASCAR-style number typography, driver name plates, contingency decals.
-
-## Using real 3D car models (Sketchfab etc.)
-
-Any glTF/GLB car can replace one of the ten procedural cars. The loader
-auto-fits it to the Cup-car footprint, orients the nose, grounds it, upgrades
-paint-like materials to clearcoat, and rigs wheels found by node name
-(wheel/tire/rim) or by shape and corner position.
-
-1. Download the model (on Sketchfab: **Download 3D Model → glTF** while
-   logged in; note the license — most are Creative Commons Attribution).
-2. Unzip into `models/<name>/` (Sketchfab gives `scene.gltf` + `scene.bin` +
-   `textures/`).
-3. For the single-file build, pack it: `node tools/pack-glb.js
-   models/<name>/scene.gltf models/<name>.glb`
-4. Describe it in `models/manifest.json`:
+1. Download a car as **glTF Binary (`.glb`)**, and check that its license
+   allows the use you have in mind (many Sketchfab models are CC BY and need
+   credit to the author).
+2. Put the file in `models/` and list it in `models/manifest.json`:
 
    ```json
-   { "cars": [
-     { "slot": 4, "file": "charger43.glb", "forward": "+z", "up": "+y",
-       "length": 5.3, "num": 43, "sponsor": "…", "team": "…", "driver": "…",
-       "make": "…", "primary": "#1c5fd6", "secondary": "#d92d2d", "accent": "#fff",
-       "license": "CC BY 4.0", "author": "…", "source": "https://sketchfab.com/…" }
-   ] }
+   {
+     "cars": [
+       { "file": "my-nascar.glb", "number": "43" },
+       { "file": "chevy-ss.glb", "number": "3", "rotateY": 90, "flip": false, "scale": 1 }
+     ]
+   }
    ```
 
-   `slot` is the roster car replaced (0–9); `forward`/`up` are the model's
-   own axes; any roster field can be overridden so the HUD matches the livery.
-5. `node build.js` embeds `.glb` models in `dist/thunder-speedway.html`
-   (about 11 MB fits; serving the folder has no limit).
+   `number` picks which car it replaces. The model is scaled to the Next Gen
+   length (4.93 m) and set on the ground. If it faces the wrong way, set
+   `rotateY` (degrees) or `flip: true`. Nodes named like `wheel`, `tire` or
+   `rim` spin and steer.
+3. Run `npm run build`. Models are embedded into the single HTML file (up to
+   11 MB in total).
 
-## Repository map
+## Build
 
+```sh
+npm install
+npm run build      # writes dist/thunder-speedway.html
+npm run dev        # rebuilds on every change in src/ or models/
 ```
-thunder-speedway/
-  index.html        UI shell + HUD styling (dev entry, ES modules)
-  src/util.js       math + canvas helpers
-  src/track.js      track math (s/d coordinates), ribbon sweep
-  src/world.js      sky, lights, environment map, surface, stands, props
-  src/liveries.js   roster, livery / alpha / roughness painter, decals
-  src/wheels.js     lathed tire + rim + brake
-  src/car.js        body loft, interior, parts, assembly
-  src/physics.js    player vehicle dynamics + assists
-  src/ai.js         AI drivers + contact resolution
-  src/audio.js      procedural engine / wind / crowd / impacts
-  src/hud.js        menus, leaderboard, minimap, results
-  src/models.js     glTF/GLB import pipeline
-  src/main.js       renderer, 2K pipeline, cameras, race state machine
-  build.js          single-file build (classic scripts, CSP-safe)
-  tools/pack-glb.js pack a multi-file glTF into one .glb
-  vendor/           three.module.min.js r170, GLTFLoader (patched), license
-  models/           real car models + manifest
-  dist/             the playable single file
-```
+
+The build bundles Three.js, the game and the fonts (SIL Open Font License,
+from Fontsource) with esbuild into one classic script, so the page also works
+from `file://` and under a strict Content-Security-Policy.
+
+URL options for testing: `?q=ultra|high|performance` picks a graphics preset,
+`?ppm=128` lowers the livery texture resolution.

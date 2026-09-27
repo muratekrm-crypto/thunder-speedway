@@ -1,109 +1,109 @@
 import * as THREE from 'three';
-import { GLTFLoader } from '../vendor/GLTFLoader.js';
-import { CAR_LEN, contactShadowTex } from './car.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { CAR } from './core/config.js';
 
-// Real glTF/GLB cars (e.g. Sketchfab downloads) listed in models/manifest.json
-// replace roster slots: auto-fitted to the Cup-car footprint, nose → +X,
-// grounded, paint upgraded to clearcoat, wheels found and rigged.
-export const MANIFEST_DEFAULTS = { forward: '+z', up: '+y', length: CAR_LEN, wheelNames: 'wheel|tire|tyre|rim|wiel|rueda', clearcoat: true };
-const AXES = { '+x': [1, 0, 0], '-x': [-1, 0, 0], '+y': [0, 1, 0], '-y': [0, -1, 0], '+z': [0, 0, 1], '-z': [0, 0, -1] };
-let _loader = null;
+// Optional imported car models (e.g. NASCAR models downloaded from Sketchfab
+// as .glb). build.mjs embeds the files listed in models/manifest.json into
+// window.THUNDER_MODELS; each one replaces the generated body of the car with
+// the matching number. Everything stays offline and CSP-safe: textures are
+// decoded from data: URIs instead of blob: fetches.
 
-export function decodeBase64(b64) {
-  const bin = atob(b64), out = new Uint8Array(bin.length);
+function b64ToBuffer(b64) {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out.buffer;
 }
 
-export function loadCarModel(entry, source) {
-  const cfg = { ...MANIFEST_DEFAULTS, ...entry };
-  if (!_loader) _loader = new GLTFLoader();
-  return new Promise((resolve, reject) => {
-    const done = gltf => { try { resolve(rigCar(gltf.scene, cfg)); } catch (e) { reject(e); } };
-    if (source instanceof ArrayBuffer) _loader.parse(source, '', done, reject);
-    else _loader.load(source, done, undefined, reject);
-  });
+function bufferToDataURI(buf, mime) {
+  let s = '';
+  const u8 = new Uint8Array(buf);
+  for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+  return `data:${mime};base64,${btoa(s)}`;
 }
 
-function rigCar(root, cfg) {
-  const group = new THREE.Group(), car = new THREE.Group();
-  group.add(car); car.add(root);
-  const f = new THREE.Vector3(...AXES[cfg.forward]), u = new THREE.Vector3(...AXES[cfg.up]);
-  const r = new THREE.Vector3().crossVectors(f, u);
-  root.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(f, u, r).transpose());
+// GLTFLoader plugin: load embedded images through <img src="data:...">.
+class DataURIImages {
+  constructor(parser) { this.parser = parser; this.name = 'thunder_datauri_images'; }
+  loadTexture(textureIndex) {
+    const parser = this.parser, json = parser.json;
+    const texDef = json.textures[textureIndex];
+    const sourceIndex = texDef.source;
+    if (sourceIndex === undefined) return null;
+    const source = json.images[sourceIndex];
+    if (source.bufferView === undefined) return null;
+    return parser.getDependency('bufferView', source.bufferView).then(view => new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => {
+        const tex = new THREE.Texture(img);
+        tex.flipY = false;
+        tex.needsUpdate = true;
+        const samplerDef = (json.samplers || {})[texDef.sampler] || {};
+        tex.magFilter = samplerDef.magFilter || THREE.LinearFilter;
+        tex.minFilter = samplerDef.minFilter || THREE.LinearMipmapLinearFilter;
+        tex.wrapS = samplerDef.wrapS || THREE.RepeatWrapping;
+        tex.wrapT = samplerDef.wrapT || THREE.RepeatWrapping;
+        parser.associations.set(tex, { textures: textureIndex });
+        resolve(tex);
+      };
+      img.onerror = reject;
+      img.src = bufferToDataURI(view, source.mimeType || 'image/png');
+    }));
+  }
+}
+
+// Fit a model to the Next Gen car frame: x forward, y up, z right, ground at 0.
+function normalise(root, entry) {
+  root.updateMatrixWorld(true);
+  if (entry.rotateY) root.rotation.y = (entry.rotateY * Math.PI) / 180;
   root.updateMatrixWorld(true);
   let box = new THREE.Box3().setFromObject(root);
   let size = box.getSize(new THREE.Vector3());
-  root.scale.multiplyScalar(cfg.length / Math.max(size.x, 1e-3));
+  // assume the longest horizontal extent is the car's length
+  if (!entry.rotateY && size.z > size.x) { root.rotation.y += Math.PI / 2; root.updateMatrixWorld(true); box = new THREE.Box3().setFromObject(root); size = box.getSize(new THREE.Vector3()); }
+  if (entry.flip) { root.rotation.y += Math.PI; root.updateMatrixWorld(true); box = new THREE.Box3().setFromObject(root); }
+  const s = (entry.scale || 1) * (CAR.length / Math.max(size.x, 1e-6));
+  const wrap = new THREE.Group();
+  wrap.add(root);
+  root.scale.multiplyScalar(s);
   root.updateMatrixWorld(true);
   box = new THREE.Box3().setFromObject(root);
-  size = box.getSize(new THREE.Vector3());
-  const center = box.getCenter(new THREE.Vector3());
-  root.position.set(-center.x, -box.min.y, -center.z);
+  const c = box.getCenter(new THREE.Vector3());
+  root.position.x -= c.x; root.position.z -= c.z; root.position.y -= box.min.y;
   root.updateMatrixWorld(true);
-  const meshes = [];
-  root.traverse(o => {
-    if (!o.isMesh) return;
-    meshes.push(o); o.castShadow = true;
-    const mats = Array.isArray(o.material) ? o.material : [o.material];
-    mats.forEach((mat, i) => {
-      if (!mat) return;
-      mat.envMapIntensity = 1.1;
-      if (mat.map) mat.map.anisotropy = 8;
-      const name = ((mat.name || '') + ' ' + (o.name || '')).toLowerCase();
-      if (cfg.clearcoat && /body|paint|car|chassis|hood|door|fender|shell|livery/.test(name) && mat.isMeshStandardMaterial && !mat.isMeshPhysicalMaterial && !mat.transparent) {
-        const phys = new THREE.MeshPhysicalMaterial(); phys.copy(mat);
-        phys.clearcoat = 1.0; phys.clearcoatRoughness = 0.12; phys.envMapIntensity = 1.15;
-        if (Array.isArray(o.material)) o.material[i] = phys; else o.material = phys;
-      }
-    });
-  });
-  const wheels = findWheels(meshes, cfg, size, car);
-  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(size.x * 1.08, size.z * 1.3),
-    new THREE.MeshBasicMaterial({ map: contactShadowTex(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }));
-  shadow.rotation.x = -Math.PI / 2; shadow.rotation.z = Math.PI / 2; shadow.position.y = 0.012; shadow.renderOrder = 2;
-  group.add(shadow);
-  return { group, wheels, body: root, size, isModel: true };
+  return wrap;
 }
 
-function findWheels(meshes, cfg, size, holder) {
-  const nameRe = new RegExp(cfg.wheelNames, 'i');
-  const cands = [], tmp = new THREE.Box3();
-  for (const mesh of meshes) {
-    tmp.setFromObject(mesh);
-    const s = tmp.getSize(new THREE.Vector3()), c = tmp.getCenter(new THREE.Vector3());
-    const named = nameRe.test(mesh.name) || nameRe.test(mesh.parent?.name || '');
-    const roundish = Math.abs(s.x - s.y) < Math.max(s.x, s.y) * 0.35;
-    const wheelSized = s.x > 0.45 && s.x < 0.95 && s.z < 0.5 && roundish;
-    const corner = Math.abs(c.x) > size.x * 0.18 && Math.abs(c.z) > size.z * 0.22 && c.y < 0.6;
-    if ((named && s.x < 1.2) || (wheelSized && corner)) cands.push({ mesh, c });
+export async function loadEmbeddedModels() {
+  const data = window.THUNDER_MODELS;
+  const out = new Map();
+  if (!data || !data.manifest || !data.manifest.cars || !data.manifest.cars.length) return out;
+  const loader = new GLTFLoader();
+  loader.register(parser => new DataURIImages(parser));
+  for (const entry of data.manifest.cars) {
+    const b64 = data.files[entry.file];
+    if (!b64) continue;
+    try {
+      const gltf = await new Promise((resolve, reject) => loader.parse(b64ToBuffer(b64), '', resolve, reject));
+      const root = gltf.scene;
+      root.traverse(o => {
+        if (o.isMesh) {
+          o.castShadow = true; o.receiveShadow = true;
+          const mats = Array.isArray(o.material) ? o.material : [o.material];
+          mats.forEach(m => { if (m.map) m.map.colorSpace = THREE.SRGBColorSpace; if (m.emissiveMap) m.emissiveMap.colorSpace = THREE.SRGBColorSpace; });
+        }
+      });
+      const model = normalise(root, entry);
+      // wheels: nodes named like wheels spin around their own centre
+      const wheels = [];
+      root.traverse(o => { if (/wheel|tire|tyre|rim/i.test(o.name) && o.children.length + (o.isMesh ? 1 : 0) > 0 && !wheels.some(w => isAncestor(w, o))) wheels.push(o); });
+      out.set(String(entry.number), { model, wheels, entry });
+      console.log(`[T] imported model for #${entry.number}: ${entry.file}`);
+    } catch (e) {
+      console.warn('model failed', entry.file, e);
+    }
   }
-  const clusters = new Map();
-  for (const w of cands) { const key = (w.c.x > 0 ? 'F' : 'R') + (w.c.z > 0 ? 'R' : 'L'); if (!clusters.has(key)) clusters.set(key, []); clusters.get(key).push(w); }
-  if (clusters.size < 4) return [];
-  const wheels = [];
-  for (const key of ['FR', 'FL', 'RR', 'RL']) {
-    const list = clusters.get(key);
-    const center = new THREE.Vector3();
-    list.forEach(w => center.add(w.c)); center.divideScalar(list.length);
-    const steer = new THREE.Group(); steer.position.copy(center);
-    const spin = new THREE.Group(); steer.add(spin); holder.add(steer); steer.updateMatrixWorld(true);
-    for (const w of list) spin.attach(w.mesh);
-    wheels.push({ steer, spin });
-  }
-  return wheels;
+  return out;
 }
 
-export async function loadManifest() {
-  if (window.THUNDER_MODELS) return window.THUNDER_MODELS;
-  try {
-    const res = await fetch('./models/manifest.json', { cache: 'no-cache' });
-    if (!res.ok) return null;
-    return { manifest: await res.json(), files: null };
-  } catch (e) { return null; }
-}
-
-export async function loadModelSource(pack, file) {
-  if (pack.files && pack.files[file]) return decodeBase64(pack.files[file]);
-  return './models/' + file;
-}
+function isAncestor(a, b) { let p = b.parent; while (p) { if (p === a) return true; p = p.parent; } return false; }

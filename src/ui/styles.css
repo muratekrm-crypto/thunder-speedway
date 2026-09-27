@@ -45,12 +45,12 @@ button:focus-visible, [role="button"]:focus-visible { outline: 2px solid var(--y
 .eyebrow { font-size: 13px; font-weight: 700; letter-spacing: .3em; text-transform: uppercase; color: var(--yellow); }
 
 /* ---------- title / attract ---------- */
-#title { background: linear-gradient(180deg, rgba(4,6,10,.55) 0%, rgba(4,6,10,0) 32%, rgba(4,6,10,0) 62%, rgba(4,6,10,.8) 100%); }
+#title { background: linear-gradient(90deg, rgba(4,6,10,.62) 0%, rgba(4,6,10,.28) 34%, rgba(4,6,10,0) 52%), linear-gradient(180deg, rgba(4,6,10,.55) 0%, rgba(4,6,10,0) 32%, rgba(4,6,10,0) 62%, rgba(4,6,10,.8) 100%); }
 .t-mark { position: absolute; left: 6vw; top: 9vh; line-height: .82; font-style: italic; font-weight: 900; text-shadow: 0 6px 30px rgba(0,0,0,.55); }
 .t-mark .a { display: block; font-size: clamp(64px, 10.5vw, 168px); letter-spacing: -.005em; }
 .t-mark .b { display: block; font-size: clamp(26px, 3.9vw, 62px); letter-spacing: .34em; color: var(--yellow); margin-top: .18em; margin-left: .06em; }
 .t-rule { position: absolute; left: 6vw; top: calc(9vh + clamp(64px, 10.5vw, 168px) * 1.25 + clamp(26px, 3.9vw, 62px)); width: min(46vw, 640px); height: 3px; background: linear-gradient(90deg, var(--yellow) 0 38%, var(--red) 38% 52%, transparent 52%); }
-.t-tag { position: absolute; left: 6vw; top: calc(9vh + clamp(64px, 10.5vw, 168px) * 1.25 + clamp(26px, 3.9vw, 62px) + 18px); font-size: clamp(15px, 1.35vw, 21px); letter-spacing: .24em; text-transform: uppercase; color: #d9dee6; font-weight: 600; }
+.t-tag { text-shadow: 0 1px 2px rgba(0,0,0,.9), 0 2px 14px rgba(0,0,0,.85); position: absolute; left: 6vw; top: calc(9vh + clamp(64px, 10.5vw, 168px) * 1.25 + clamp(26px, 3.9vw, 62px) + 18px); font-size: clamp(15px, 1.35vw, 21px); letter-spacing: .24em; text-transform: uppercase; color: #d9dee6; font-weight: 600; }
 .t-start { position: absolute; left: 6vw; bottom: 13vh; display: flex; align-items: center; gap: 18px; }
 .t-go { border: 0; cursor: pointer; background: var(--yellow); color: #120e00; font-weight: 900; font-style: italic; font-size: clamp(20px, 1.9vw, 30px); letter-spacing: .08em; padding: 14px 34px 14px 30px; transform: skewX(-12deg); box-shadow: 0 10px 40px rgba(255,210,31,.25); }
 .t-go span { display: block; transform: skewX(12deg); }

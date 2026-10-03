@@ -6,7 +6,8 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "dev": "node build.mjs --watch"
+    "dev": "node build.mjs --watch",
+    "test": "node tests/sim-race.mjs 5 pro 3 && node tests/sim-bot.mjs light 6.4 90 && node tests/sim-bot.mjs full 6.4 90"
   },
   "license": "MIT",
   "devDependencies": {
